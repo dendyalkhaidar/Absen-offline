@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Absen Offline</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1d4ed8"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#17212b;--mute:#65727f;--line:#dde3e9;--ok:#0b8a4f;--bad:#c9302c;--warn:#b7791f;--pri:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{--bg:#10151b;--card:#18202a;--ink:#e8edf2;--mute:#8d9aa7;--line:#27323e;--ok:#34c47c;--bad:#ff6b66;--warn:#e3a94a;--pri:#6b9bff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:480px;margin:0 auto;padding:14px}
+nav{display:flex;gap:6px;margin-bottom:14px}
+nav button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:10px;font:inherit;font-weight:600}
+nav button.on{color:var(--ink);border-color:var(--pri);box-shadow:inset 0 -3px 0 var(--pri)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+h2{margin:0 0 10px;font-size:1.05rem}
+label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+button.b{width:100%;padding:14px;border:0;border-radius:12px;font:inherit;font-weight:700;color:#fff;background:var(--pri)}
+button.b:disabled{opacity:.4}
+button.g{background:var(--ok)} button.r{background:var(--bad)} button.o{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.clock{font-size:2.6rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.date{color:var(--mute);margin-bottom:4px}
+.zone{border-radius:12px;padding:14px;border:2px solid var(--line)}
+.zone b{display:block;font-size:1.15rem}
+.zone.in{border-color:var(--ok)}.zone.in b{color:var(--ok)}
+.zone.out{border-color:var(--bad)}.zone.out b{color:var(--bad)}
+.zone.wait b{color:var(--warn)}
+small,.m{color:var(--mute);font-size:.85rem}
+.msg{margin-top:10px;padding:10px;border-radius:10px;background:var(--bg);font-size:.92rem;white-space:pre-line}
+.item{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border:0}
+.tag{font-weight:700}.tag.masuk{color:var(--ok)}.tag.pulang{color:var(--warn)}
+a{color:var(--pri)}
+.x{border:0;background:none;color:var(--bad);font-weight:700;padding:4px 8px}
+</style>
+</head>
+<body>
+<main>
+<nav>
+<button data-t="absen" class="on">Absen</button>
+<button data-t="riwayat">Riwayat</button>
+<button data-t="atur">Pengaturan</button>
+</nav>
+
+<section id="absen">
+<div class="card">
+<div class="date" id="tgl"></div>
+<div class="clock" id="jam">--:--:--</div>
+</div>
+<div class="card">
+<div class="zone wait" id="zone"><b>Mencari lokasi…</b><small id="zoneDet">Izinkan akses lokasi di browser.</small></div>
+<label for="nama">Nama</label>
+<select id="nama"></select>
+<label for="pin">PIN</label>
+<input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+<div class="row" style="margin-top:14px">
+<button class="b g" id="bMasuk" disabled>Absen masuk</button>
+<button class="b r" id="bPulang" disabled>Absen pulang</button>
+</div>
+<div class="msg" id="msg" hidden></div>
+<button class="b o" id="bWA" style="margin-top:10px" hidden>Kirim ke WhatsApp HR</button>
+</div>
+</section>
+
+<section id="riwayat" hidden>
+<div class="card"><h2>Riwayat absen</h2><div id="list"></div></div>
+<div class="row" style="margin-bottom:8px"><button class="b o" id="bJson">Ekspor JSON</button><button class="b o" id="bImp">Impor JSON</button></div><input type="file" id="fImp" accept=".json,application/json" hidden>
+<div class="row">
+<button class="b o" id="bCsv">Unduh CSV</button>
+<button class="b o" id="bHapus">Hapus semua</button>
+</div>
+</section>
+
+<section id="atur" hidden>
+<div class="card" id="lock">
+<h2>PIN admin</h2>
+<input id="apin" type="password" inputmode="numeric" placeholder="PIN admin">
+<button class="b" id="bBuka" style="margin-top:10px">Buka pengaturan</button>
+<div class="msg" id="lockMsg" hidden></div>
+</div>
+<div id="adm" hidden>
+<div class="card">
+<h2>Titik lokasi kerja</h2>
+<div class="row"><div><label for="lat">Latitude</label><input id="lat" inputmode="decimal"></div><div><label for="lng">Longitude</label><input id="lng" inputmode="decimal"></div></div>
+<label for="mode">Mode lokasi</label><select id="mode"><option value="wajib">Wajib (HP dengan GPS)</option><option value="opsional">Opsional (laptop)</option><option value="mati">Mati</option></select>
+<label for="place">Nama lokasi (tampil di pesan WA)</label><input id="place" placeholder="Kantor, Jl. Contoh No. 1">
+<button class="b o" id="bPos" style="margin-top:10px">Pakai lokasi saya sekarang</button>
+<div class="row"><div><label for="rad">Radius (m)</label><input id="rad" inputmode="numeric"></div><div><label for="acc">Akurasi maks (m)</label><input id="acc" inputmode="numeric"></div></div>
+</div>
+<div class="card">
+<h2>WhatsApp HR</h2>
+<label for="wa">Nomor (kosongkan untuk pilih kontak/grup saat kirim)</label>
+<input id="wa" inputmode="tel" placeholder="08123456789">
+</div>
+<div class="card">
+<h2>Karyawan</h2>
+<div id="emp"></div>
+<label for="eN">Nama baru</label><input id="eN">
+<label for="eP">PIN karyawan (4–8 angka)</label><input id="eP" inputmode="numeric" maxlength="8">
+<button class="b o" id="bAdd" style="margin-top:10px">Tambah karyawan</button>
+</div>
+<button class="b" id="bSimpan">Simpan pengaturan</button>
+<div class="msg" id="sMsg" hidden></div>
+</div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const K='absenOffline.v1';
+let S={cfg:{lat:null,lng:null,rad:100,acc:60,wa:'',admin:'1234',mode:'wajib',place:''},emp:[],log:[]};
+try{const r=localStorage.getItem(K);if(r){const d=JSON.parse(r);S.cfg=Object.assign(S.cfg,d.cfg);S.emp=d.emp||[];S.log=d.log||[]}}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('Gagal menyimpan data di browser.')}};
+const p2=n=>String(n).padStart(2,'0');
+const HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const fTgl=d=>`${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`;
+const fJam=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+const dayKey=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+
+// Tab
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+ ['absen','riwayat','atur'].forEach(t=>$(t).hidden=t!==b.dataset.t);
+ if(b.dataset.t==='riwayat')renderLog();
+});
+
+// Jam
+function tick(){const d=new Date();$('tgl').textContent=fTgl(d);$('jam').textContent=fJam(d)}
+tick();setInterval(tick,1000);
+
+// Lokasi
+let pos=null,dist=null;
+function hav(a,b,c,d){const R=6371000,t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b);
+ const h=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function status(){
+ const z=$('zone'),dt=$('zoneDet'),t=z.querySelector('b');
+ const set=(c,a,b)=>{z.className='zone '+c;t.textContent=a;dt.textContent=b};
+ if(S.cfg.mode==='mati'){set('in','Cek lokasi dimatikan','Absen tanpa verifikasi lokasi.');upd();return}
+ if(S.cfg.lat==null){set('wait','Titik kerja belum diatur','Buka Pengaturan lalu pilih "Pakai lokasi saya sekarang".');upd();return}
+ if(!pos){set('wait','Mencari lokasi…','Izinkan akses lokasi di browser.');upd();return}
+ dist=hav(pos.coords.latitude,pos.coords.longitude,+S.cfg.lat,+S.cfg.lng);
+ const ac=Math.round(pos.coords.accuracy),d=Math.round(dist);
+ if(ac>S.cfg.acc)set('wait','Sinyal GPS kurang akurat',`Akurasi ±${ac} m (maks ${S.cfg.acc} m). Keluar ruangan atau tunggu sebentar.`);
+ else if(dist<=S.cfg.rad)set('in','Di area kerja',`${d} m dari titik kerja · akurasi ±${ac} m`);
+ else set('out','Di luar area kerja',`${d} m dari titik kerja (batas ${S.cfg.rad} m)`);
+ upd();
+}
+function upd(){const ok=(S.cfg.mode!=='wajib'||$('zone').classList.contains('in'))&&S.emp.length>0;$('bMasuk').disabled=!ok;$('bPulang').disabled=!ok}
+let watchId=null;
+function watch(){
+ if(watchId!=null||S.cfg.mode==='mati')return;
+ if(!navigator.geolocation){$('zone').querySelector('b').textContent='Browser tidak mendukung GPS';return}
+ watchId=navigator.geolocation.watchPosition(p=>{pos=p;status()},e=>{pos=null;
+  $('zone').className='zone out';$('zone').querySelector('b').textContent='Lokasi tidak bisa dibaca';
+  $('zoneDet').textContent=e.code===1?'Akses lokasi ditolak. Aktifkan izin lokasi untuk halaman ini.':'GPS belum siap. Coba lagi di tempat terbuka.';upd()},
+  {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+}
+
+// Karyawan
+function renderEmp(){
+ $('nama').innerHTML=S.emp.length?S.emp.map((e,i)=>`<option value="${i}">${esc(e.n)}</option>`).join(''):'<option>Belum ada karyawan</option>';
+ $('emp').innerHTML=S.emp.map((e,i)=>`<div class="item"><span>${esc(e.n)}</span><button class="x" data-i="${i}">Hapus</button></div>`).join('')||'<small>Belum ada karyawan.</small>';
+ $('emp').querySelectorAll('.x').forEach(b=>b.onclick=()=>{S.emp.splice(+b.dataset.i,1);save();renderEmp();upd()});
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// Alamat otomatis (hanya jika online; offline memakai nama lokasi manual)
+async function getAddr(r){if(r.lat==null||!navigator.onLine)return;try{const c=new AbortController();setTimeout(()=>c.abort(),5000);const x=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=id&lat=${r.lat}&lon=${r.lng}`,{signal:c.signal});const j=await x.json();if(j.display_name){r.addr=j.display_name;save()}}catch(e){}}
+
+// Absen
+let last=null;
+function absen(tipe){
+ const m=$('msg');m.hidden=false;$('bWA').hidden=true;
+ const e=S.emp[+$('nama').value];
+ if(!e){m.textContent='Pilih nama karyawan.';return}
+ if($('pin').value!==e.p){m.textContent='PIN salah.';return}
+ if(S.cfg.mode==='wajib'&&!$('zone').classList.contains('in')){m.textContent='Absen ditolak: kamu belum di area kerja.';return}
+ const now=new Date(),t=now.getTime(),lt=S.log.length?S.log[S.log.length-1].t:0;
+ if(t<lt){m.textContent='Absen ditolak: jam perangkat lebih lama dari absen terakhir. Perbaiki jam HP.';return}
+ const dk=dayKey(now);
+ if(S.log.some(l=>l.n===e.n&&l.k===dk&&l.tipe===tipe)){m.textContent=`${e.n} sudah absen ${tipe} hari ini.`;return}
+ const ok=!!pos&&S.cfg.mode!=='mati'&&dist!=null;
+ const r={n:e.n,tipe,t,k:dk,lat:ok?pos.coords.latitude:null,lng:ok?pos.coords.longitude:null,ac:ok?Math.round(pos.coords.accuracy):null,d:ok?Math.round(dist):null,v:ok&&dist<=S.cfg.rad};
+ S.log.push(r);save();last=r;getAddr(r);$('pin').value='';
+ m.textContent=`Absen ${tipe} tercatat.\n${r.n} · ${fJam(now)}`;
+ $('bWA').hidden=false;
+}
+$('bMasuk').onclick=()=>absen('masuk');
+$('bPulang').onclick=()=>absen('pulang');
+
+// WhatsApp
+function waText(r){const d=new Date(r.t);
+ const loc=r.lat==null?'Lokasi tidak dicek':`${S.cfg.place||r.addr||'-'}\nPeta: https://maps.google.com/?q=${r.lat.toFixed(6)},${r.lng.toFixed(6)}\nJarak dari titik kerja: ${r.d} m (akurasi ±${r.ac} m)${r.v?'':' - DI LUAR AREA'}`;
+ return `*ABSEN ${r.tipe.toUpperCase()}*\nNama: ${r.n}\nWaktu: ${fTgl(d)}, ${fJam(d)}\nLokasi: ${loc}`}
+function waNum(s){let n=(s||'').replace(/\D/g,'');if(n.startsWith('0'))n='62'+n.slice(1);return n}
+function kirim(r){const n=waNum(S.cfg.wa);window.open(`https://wa.me/${n}?text=${encodeURIComponent(waText(r))}`,'_blank')}
+$('bWA').onclick=()=>last&&kirim(last);
+
+// Riwayat
+function renderLog(){
+ const L=S.log.slice().reverse();
+ $('list').innerHTML=L.length?L.map((r,i)=>{const d=new Date(r.t);
+  return `<div class="item"><div><b>${esc(r.n)}</b> <span class="tag ${r.tipe}">${r.tipe}</span><br><small>${fTgl(d)}, ${fJam(d)} · ${r.d==null?'tanpa lokasi':r.d+' m'}${r.v===false?' · di luar area':''}</small></div><button class="x" data-i="${S.log.length-1-i}" style="color:var(--pri)">WA</button></div>`}).join(''):'<small>Belum ada absen.</small>';
+ $('list').querySelectorAll('.x').forEach(b=>b.onclick=()=>kirim(S.log[+b.dataset.i]));
+}
+$('bCsv').onclick=()=>{
+ const rows=[['Nama','Jenis','Tanggal','Jam','Latitude','Longitude','Jarak(m)','Akurasi(m)','Alamat']];
+ S.log.forEach(r=>{const d=new Date(r.t);rows.push([r.n,r.tipe,r.k,fJam(d),r.lat,r.lng,r.d,r.ac,r.addr||''])});
+ const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
+ a.download='riwayat-absen.csv';a.click();
+};
+$('bHapus').onclick=()=>{if(confirm('Hapus semua riwayat absen di HP ini?')){S.log=[];save();renderLog()}};
+
+// Pengaturan
+$('bBuka').onclick=()=>{
+ if($('apin').value==='1234'){$('lock').hidden=true;$('adm').hidden=false;
+  $('lat').value=S.cfg.lat??'';$('lng').value=S.cfg.lng??'';$('rad').value=S.cfg.rad;$('acc').value=S.cfg.acc;$('wa').value=S.cfg.wa;$('mode').value=S.cfg.mode;$('place').value=S.cfg.place;renderEmp()}
+ else{$('lockMsg').hidden=false;$('lockMsg').textContent='PIN admin salah.'}
+};
+$('bPos').onclick=()=>{
+ if(!pos){$('sMsg').hidden=false;$('sMsg').textContent='Lokasi belum terbaca. Tunggu GPS siap di tab Absen.';return}
+ $('lat').value=pos.coords.latitude.toFixed(6);$('lng').value=pos.coords.longitude.toFixed(6);
+ $('sMsg').hidden=false;$('sMsg').textContent=`Titik diambil dengan akurasi ±${Math.round(pos.coords.accuracy)} m. Klik Simpan.`;
+};
+$('bAdd').onclick=()=>{
+ const n=$('eN').value.trim(),p=$('eP').value.trim();
+ if(!n||!/^\d{4,8}$/.test(p)){$('sMsg').hidden=false;$('sMsg').textContent='Isi nama dan PIN 4–8 angka.';return}
+ if(S.emp.some(e=>e.n.toLowerCase()===n.toLowerCase())){$('sMsg').hidden=false;$('sMsg').textContent='Nama sudah ada.';return}
+ S.emp.push({n,p});$('eN').value='';$('eP').value='';save();renderEmp();upd();
+};
+$('bSimpan').onclick=()=>{
+ const lat=parseFloat($('lat').value),lng=parseFloat($('lng').value);
+ S.cfg.lat=isNaN(lat)?null:lat;S.cfg.lng=isNaN(lng)?null:lng;
+ S.cfg.rad=Math.max(10,parseInt($('rad').value)||100);S.cfg.acc=Math.max(10,parseInt($('acc').value)||60);
+ S.cfg.wa=$('wa').value.trim();S.cfg.mode=$('mode').value;S.cfg.place=$('place').value.trim();
+ save();status();watch();$('sMsg').hidden=false;$('sMsg').textContent='Pengaturan tersimpan.';
+};
+
+$('bJson').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='backup-absen-'+dayKey(new Date())+'.json';a.click()};
+$('bImp').onclick=()=>$('fImp').click();
+$('fImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());const have=new Set(S.log.map(l=>l.t+'|'+l.n));let add=0;(d.log||[]).forEach(l=>{if(!have.has(l.t+'|'+l.n)){S.log.push(l);add++}});S.log.sort((a,b)=>a.t-b.t);if(!S.emp.length&&d.emp){S.emp=d.emp;Object.assign(S.cfg,d.cfg||{})}save();renderLog();renderEmp();status();alert(add+' absen baru diimpor.')}catch(x){alert('File tidak valid.')}e.target.value=''};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+renderEmp();status();watch();
+</script>
+</body>
+</html>
