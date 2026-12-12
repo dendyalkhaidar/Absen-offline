@@ -93,6 +93,10 @@ a{color:var(--pri)}
 <div id="adm" hidden>
 <div class="card">
 <h2>Titik lokasi kerja</h2>
+<label for="mapsIn">Link Google Maps atau koordinat</label>
+<input id="mapsIn" placeholder="Tempel link Google Maps, atau -6.2088, 106.8456" autocomplete="off">
+<button class="b" id="bMaps" style="margin-top:8px">Ambil titik dari link</button>
+<a id="cekPeta" target="_blank" rel="noopener" hidden style="display:inline-block;margin-top:8px;font-size:.9rem">Cek titik di Google Maps</a>
 <div class="row"><div><label for="lat">Latitude</label><input id="lat" inputmode="decimal"></div><div><label for="lng">Longitude</label><input id="lng" inputmode="decimal"></div></div>
 <label for="mode">Mode lokasi</label><select id="mode"><option value="wajib">Wajib (HP dengan GPS)</option><option value="opsional">Opsional (laptop)</option><option value="mati">Mati</option></select>
 <label for="place">Nama lokasi (tampil di pesan WA)</label><input id="place" placeholder="Kantor, Jl. Contoh No. 1">
@@ -349,6 +353,27 @@ $('bPos').onclick=()=>{
    const warn=a>S.cfg.acc?` Akurasi ±${a} m kurang bagus, coba lagi di tempat lebih terbuka.`:'';
    gm(`Titik terisi (akurasi ±${a} m).${warn} Mengambil alamat…`);
    rev(pos.coords.latitude,pos.coords.longitude).then(ad=>{if(ad){$('place').value=ad;gm(`Titik dan alamat terisi (akurasi ±${a} m).${warn} Klik Simpan pengaturan.`)}else gm(`Titik terisi (akurasi ±${a} m).${warn} Alamat butuh internet; isi manual lalu Simpan pengaturan.`)})}},1000)
+};
+// Ambil titik dari link Google Maps (tanpa internet)
+function parseMaps(raw){
+ let t=String(raw||'').trim();if(!t)return null;
+ try{t=decodeURIComponent(t)}catch(e){}
+ if(/^(https?:\/\/)?(maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(t))return {short:true};
+ const ok=(a,b)=>isFinite(a)&&isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180;
+ const N='(-?\\d+(?:\\.\\d+)?)';
+ const pats=[new RegExp('!3d'+N+'!4d'+N),new RegExp('[?&](?:q|query|ll|destination|daddr|center)='+N+'[,\\s]+'+N),new RegExp('@'+N+','+N),new RegExp('^\\s*'+N+'\\s*(?:[,;]|\\s)\\s*'+N+'\\s*$')];
+ for(const re of pats){const m=t.match(re);if(m){const a=+m[1],b=+m[2];if(ok(a,b)){
+  const n=t.match(/\/maps\/place\/([^/@?]+)/);let name=n?n[1].replace(/\+/g,' ').trim():'';if(/^-?\d/.test(name))name='';
+  return {lat:a,lng:b,name}}}}
+ return null}
+$('bMaps').onclick=()=>{
+ const r=parseMaps($('mapsIn').value);
+ if(!r){gm('Link atau koordinat tidak dikenali. Tempel link Google Maps yang lengkap (diawali google.com/maps) atau koordinat seperti -6.2088, 106.8456.');return}
+ if(r.short){gm('Link pendek (maps.app.goo.gl) tidak bisa dibaca dari sini. Buka link itu di browser, tunggu petanya terbuka, lalu salin alamat lengkap dari address bar dan tempel lagi. Cara lain: di aplikasi Google Maps tekan lama pada titiknya, lalu salin koordinat yang muncul.');return}
+ const la=r.lat.toFixed(6),lo=r.lng.toFixed(6);
+ $('lat').value=la;$('lng').value=lo;if(r.name&&!$('place').value.trim())$('place').value=r.name;
+ const a=$('cekPeta');a.href=`https://maps.google.com/?q=${la},${lo}`;a.hidden=false;
+ gm(`Titik terisi: ${la}, ${lo}${r.name?' ('+r.name+')':''}. Cek di peta, lalu klik Simpan pengaturan.`);
 };
 $('bCari').onclick=async()=>{const q=$('place').value.trim();if(!q){gm('Isi alamat di kolom Nama lokasi dulu.');return}if(!navigator.onLine){gm('Butuh internet untuk mencari alamat.');return}gm('Mencari…');try{const x=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=id&q='+encodeURIComponent(q));const j=await x.json();if(!j.length){gm('Alamat tidak ditemukan. Coba lebih ringkas (nama jalan + kota), atau pakai lokasi saat ini.');return}$('lat').value=(+j[0].lat).toFixed(6);$('lng').value=(+j[0].lon).toFixed(6);gm('Titik ditemukan: '+j[0].display_name+'. Cek dulu, lalu klik Simpan pengaturan.')}catch(e){gm('Gagal mencari alamat. Cek internet.')}};
 $('bAdd').onclick=()=>{
