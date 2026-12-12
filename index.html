@@ -18,6 +18,7 @@ nav button.on{color:var(--ink);border-color:var(--pri);box-shadow:inset 0 -3px 0
 h2{margin:0 0 10px;font-size:1.05rem}
 label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
 input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{width:100%;min-height:90px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:12px/1.4 monospace}
 button.b{width:100%;padding:14px;border:0;border-radius:12px;font:inherit;font-weight:700;color:#fff;background:var(--pri)}
 button.b:disabled{opacity:.4}
 button.g{background:var(--ok)} button.r{background:var(--bad)} button.o{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -47,6 +48,7 @@ a{color:var(--pri)}
 </nav>
 
 <section id="absen">
+<div class="card" id="impBar" hidden><b>Pengaturan baru dari tautan</b><div class="m" id="impTxt" style="margin-top:6px"></div><div class="row" style="margin-top:10px"><button class="b" id="impOk">Terapkan</button><button class="b o" id="impNo">Batal</button></div></div>
 <div class="card">
 <div class="date" id="tgl"></div>
 <div class="clock" id="jam">--:--:--</div>
@@ -105,6 +107,13 @@ a{color:var(--pri)}
 <label for="eN">Nama baru</label><input id="eN">
 <label for="eP">PIN karyawan (4–8 angka)</label><input id="eP" inputmode="numeric" maxlength="8">
 <button class="b o" id="bAdd" style="margin-top:10px">Tambah karyawan</button>
+</div>
+<div class="card">
+<h2>Pindah pengaturan ke perangkat lain</h2>
+<small>Berisi titik lokasi, nomor WA, dan daftar karyawan beserta PIN. Kirim hanya ke orang yang tepercaya.</small>
+<textarea id="cfgBox" placeholder="Tautan atau kode pengaturan" style="margin-top:8px"></textarea>
+<div class="row" style="margin-top:8px"><button class="b o" id="bBuat">Buat tautan</button><button class="b o" id="bTerap">Terapkan dari kotak</button></div>
+<div class="msg" id="cMsg" hidden></div>
 </div>
 <button class="b" id="bSimpan">Simpan pengaturan</button>
 <div class="msg" id="sMsg" hidden></div>
@@ -265,7 +274,27 @@ $('bJson').onclick=()=>{const a=document.createElement('a');a.href=URL.createObj
 $('bImp').onclick=()=>$('fImp').click();
 $('fImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());const have=new Set(S.log.map(l=>l.t+'|'+l.n));let add=0;(d.log||[]).forEach(l=>{if(!have.has(l.t+'|'+l.n)){S.log.push(l);add++}});S.log.sort((a,b)=>a.t-b.t);if(!S.emp.length&&d.emp){S.emp=d.emp;Object.assign(S.cfg,d.cfg||{})}save();renderLog();renderEmp();status();alert(add+' absen baru diimpor.')}catch(x){alert('File tidak valid.')}e.target.value=''};
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-renderEmp();status();watch();
+// Pindah pengaturan (tanpa riwayat absen)
+const cm=t=>{const m=$('cMsg');m.hidden=false;m.textContent=t};
+const b64u=x=>x.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=x=>{x=x.replace(/-/g,'+').replace(/_/g,'/');while(x.length%4)x+='=';return x};
+const enc=o=>b64u(btoa(unescape(encodeURIComponent(JSON.stringify(o)))));
+const dec=t=>JSON.parse(decodeURIComponent(escape(atob(unb64u(t)))));
+const pack=()=>{const c=Object.assign({},S.cfg);delete c.admin;return {cfg:c,emp:S.emp}};
+function clean(d){if(!d||typeof d!=='object')throw 0;const c=d.cfg||{};const num=v=>v==null||v===''?null:(isFinite(+v)?+v:null);
+ const emp=(Array.isArray(d.emp)?d.emp:[]).filter(e=>e&&typeof e.n==='string'&&/^\d{4,8}$/.test(String(e.p))).map(e=>({n:e.n.slice(0,60),p:String(e.p)}));
+ return {cfg:{lat:num(c.lat),lng:num(c.lng),rad:Math.max(10,parseInt(c.rad)||100),acc:Math.max(10,parseInt(c.acc)||60),wa:String(c.wa||'').slice(0,30),mode:['wajib','opsional','mati'].includes(c.mode)?c.mode:'wajib',place:String(c.place||'').slice(0,300)},emp}}
+function applyCfg(d){const x=clean(d);Object.assign(S.cfg,x.cfg);S.emp=x.emp;save();renderEmp();status();watch();
+ if(!$('adm').hidden){$('lat').value=S.cfg.lat??'';$('lng').value=S.cfg.lng??'';$('rad').value=S.cfg.rad;$('acc').value=S.cfg.acc;$('wa').value=S.cfg.wa;$('mode').value=S.cfg.mode;$('place').value=S.cfg.place}}
+$('bBuat').onclick=async()=>{const u=location.origin+location.pathname+'#cfg='+enc(pack());$('cfgBox').value=u;$('cfgBox').select();let ok=false;try{await navigator.clipboard.writeText(u);ok=true}catch(e){}cm(ok?'Tautan disalin. Kirim lewat WA ke perangkat lain, lalu buka di sana.':'Tautan ada di kotak. Salin manual, lalu kirim ke perangkat lain.')};
+$('bTerap').onclick=()=>{try{const t=$('cfgBox').value.trim();applyCfg(t[0]==='{'?JSON.parse(t):dec(t.includes('#cfg=')?t.split('#cfg=')[1]:t));cm('Pengaturan diterapkan.')}catch(e){cm('Isi kotak bukan tautan atau kode pengaturan yang valid.')}};
+let pend=null;
+function checkHash(){const h=location.hash;if(!h.startsWith('#cfg='))return;try{pend=clean(dec(h.slice(5)))}catch(e){pend=null}
+ history.replaceState(null,'',location.pathname+location.search);
+ if(pend){$('impTxt').textContent=`${pend.emp.length} karyawan · lokasi: ${pend.cfg.place||'(tanpa nama)'} · WA: ${pend.cfg.wa||'(kosong)'}. Terapkan hanya jika tautan dari orang yang kamu percaya. Ini menimpa pengaturan di perangkat ini.`;$('impBar').hidden=false}}
+$('impOk').onclick=()=>{if(pend)applyCfg(pend);$('impBar').hidden=true;pend=null};
+$('impNo').onclick=()=>{$('impBar').hidden=true;pend=null};
+renderEmp();status();watch();checkHash();
 </script>
 </body>
 </html>
