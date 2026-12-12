@@ -58,6 +58,7 @@ a{color:var(--pri)}
 <div class="m" id="alamat" style="margin-top:8px"></div>
 <label for="nama">Nama</label>
 <select id="nama"></select>
+<div class="m" id="hari" style="margin-top:6px"></div>
 <label for="pin">PIN</label>
 <input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
 <div class="row" style="margin-top:14px">
@@ -70,7 +71,10 @@ a{color:var(--pri)}
 </section>
 
 <section id="riwayat" hidden>
-<div class="card"><h2>Riwayat absen</h2><div id="list"></div></div>
+<div class="card"><h2>Riwayat absen</h2>
+<div class="row"><select id="fNama" aria-label="Filter nama"></select><input id="fTgl" type="date" aria-label="Filter tanggal"></div>
+<div class="m" id="cnt" style="margin:8px 0 0"></div>
+<div id="list"></div></div>
 <div class="row" style="margin-bottom:8px"><button class="b o" id="bJson">Ekspor JSON</button><button class="b o" id="bImp">Impor JSON</button></div><input type="file" id="fImp" accept=".json,application/json" hidden>
 <div class="row">
 <button class="b o" id="bCsv">Unduh CSV</button>
@@ -109,6 +113,12 @@ a{color:var(--pri)}
 <button class="b o" id="bAdd" style="margin-top:10px">Tambah karyawan</button>
 </div>
 <div class="card">
+<h2>PIN admin</h2>
+<div class="msg" id="pinWarn" hidden>PIN admin masih bawaan (1234). Segera ganti.</div>
+<label for="nPin">PIN admin baru (4–8 angka, kosongkan jika tidak diubah)</label>
+<input id="nPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+</div>
+<div class="card">
 <h2>Pindah pengaturan ke perangkat lain</h2>
 <small>Berisi titik lokasi, nomor WA, dan daftar karyawan beserta PIN. Kirim hanya ke orang yang tepercaya.</small>
 <textarea id="cfgBox" placeholder="Tautan atau kode pengaturan" style="margin-top:8px"></textarea>
@@ -139,6 +149,7 @@ const dayKey=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
  ['absen','riwayat','atur'].forEach(t=>$(t).hidden=t!==b.dataset.t);
+ if(b.dataset.t!=='atur'){$('lock').hidden=false;$('adm').hidden=true;$('apin').value=''}
  if(b.dataset.t==='riwayat')renderLog();
 });
 
@@ -182,7 +193,8 @@ function watch(){
 function renderEmp(){
  $('nama').innerHTML=S.emp.length?S.emp.map((e,i)=>`<option value="${i}">${esc(e.n)}</option>`).join(''):'<option>Belum ada karyawan</option>';
  $('emp').innerHTML=S.emp.map((e,i)=>`<div class="item"><span>${esc(e.n)}</span><button class="x" data-i="${i}">Hapus</button></div>`).join('')||'<small>Belum ada karyawan.</small>';
- $('emp').querySelectorAll('.x').forEach(b=>b.onclick=()=>{S.emp.splice(+b.dataset.i,1);save();renderEmp();upd()});
+ $('emp').querySelectorAll('.x').forEach(b=>b.onclick=()=>{if(!confirm('Hapus karyawan "'+S.emp[+b.dataset.i].n+'"? Riwayat absennya tetap tersimpan.'))return;S.emp.splice(+b.dataset.i,1);save();renderEmp();upd()});
+ showHari();
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -192,13 +204,33 @@ async function getAddr(r){if(r.lat==null||r.addr)return;const a=await rev(r.lat,
 let curAddr='',addrPos=null,lastTry=0;
 async function liveAddr(){if(!pos||S.cfg.mode==='mati'||Date.now()-lastTry<30000)return;const p=pos.coords;if(addrPos&&hav(addrPos[0],addrPos[1],p.latitude,p.longitude)<30)return;lastTry=Date.now();const a=await rev(p.latitude,p.longitude);if(a){curAddr=a;addrPos=[p.latitude,p.longitude];$('alamat').textContent=a}}
 
+// Pembatas percobaan PIN (5x salah = tunggu 30 detik, tersimpan di perangkat)
+const LK='absenOffline.lock';
+let fails={};try{fails=JSON.parse(localStorage.getItem(LK))||{}}catch(e){}
+const saveF=()=>{try{localStorage.setItem(LK,JSON.stringify(fails))}catch(e){}};
+function locked(k){const f=fails[k];return f&&Date.now()<f.u?Math.ceil((f.u-Date.now())/1000):0}
+function fail(k){const f=fails[k]||(fails[k]={n:0,u:0});f.n++;if(f.n>=5){f.u=Date.now()+30000;f.n=0}saveF()}
+function okp(k){delete fails[k];saveF()}
+
+// Status absen hari ini untuk karyawan terpilih
+function showHari(){
+ const e=S.emp[+$('nama').value],h=$('hari');
+ if(!e){h.textContent='';return}
+ const dk=dayKey(new Date());
+ const f=t=>{const r=S.log.find(l=>l.n===e.n&&l.k===dk&&l.tipe===t);return r?fJam(new Date(r.t)):'—'};
+ h.textContent=`Hari ini: masuk ${f('masuk')} · pulang ${f('pulang')}`;
+}
+$('nama').onchange=showHari;
+
 // Absen
 let last=null;
 function absen(tipe){
  const m=$('msg');m.hidden=false;$('bWA').hidden=true;
  const e=S.emp[+$('nama').value];
  if(!e){m.textContent='Pilih nama karyawan.';return}
- if($('pin').value!==e.p){m.textContent='PIN salah.';return}
+ const LK1=locked('e:'+e.n);if(LK1){m.textContent=`Terlalu banyak PIN salah. Coba lagi dalam ${LK1} detik.`;return}
+ if($('pin').value!==e.p){fail('e:'+e.n);m.textContent='PIN salah.';return}
+ okp('e:'+e.n);
  if(S.cfg.mode==='wajib'&&!$('zone').classList.contains('in')){m.textContent='Absen ditolak: kamu belum di area kerja.';return}
  const now=new Date(),t=now.getTime(),lt=S.log.length?S.log[S.log.length-1].t:0;
  if(t<lt){m.textContent='Absen ditolak: jam perangkat lebih lama dari absen terakhir. Perbaiki jam HP.';return}
@@ -208,7 +240,7 @@ function absen(tipe){
  const r={n:e.n,tipe,t,k:dk,lat:ok?pos.coords.latitude:null,lng:ok?pos.coords.longitude:null,ac:ok?Math.round(pos.coords.accuracy):null,d:ok?Math.round(dist):null,v:ok&&dist<=S.cfg.rad};
  if(ok&&curAddr)r.addr=curAddr;S.log.push(r);save();last=r;getAddr(r);$('pin').value='';
  m.textContent=`Absen ${tipe} tercatat.\n${r.n} · ${fJam(now)}`;
- $('bWA').hidden=false;
+ $('bWA').hidden=false;showHari();
 }
 $('bMasuk').onclick=()=>absen('masuk');
 $('bPulang').onclick=()=>absen('pulang');
@@ -223,25 +255,40 @@ $('bWA').onclick=()=>last&&kirim(last);
 
 // Riwayat
 function renderLog(){
- const L=S.log.slice().reverse();
- $('list').innerHTML=L.length?L.map((r,i)=>{const d=new Date(r.t);
-  return `<div class="item"><div><b>${esc(r.n)}</b> <span class="tag ${r.tipe}">${r.tipe}</span><br><small>${fTgl(d)}, ${fJam(d)} · ${r.d==null?'tanpa lokasi':r.d+' m'}${r.v===false?' · di luar area':''}</small></div><button class="x" data-i="${S.log.length-1-i}" style="color:var(--pri)">WA</button></div>`}).join(''):'<small>Belum ada absen.</small>';
+ const cur=$('fNama').value,ft=$('fTgl').value;
+ $('fNama').innerHTML='<option value="">Semua nama</option>'+[...new Set(S.log.map(l=>l.n))].sort().map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+ $('fNama').value=cur;
+ const fn=$('fNama').value;
+ const all=S.log.map((r,i)=>({r,i})).filter(x=>(!fn||x.r.n===fn)&&(!ft||x.r.k===ft)).reverse();
+ const L=all.slice(0,200);
+ $('cnt').textContent=all.length?`${all.length} catatan${all.length>L.length?` (menampilkan ${L.length} terbaru)`:''}`:'';
+ $('list').innerHTML=L.length?L.map(({r,i})=>{const d=new Date(r.t);
+  return `<div class="item"><div><b>${esc(r.n)}</b> <span class="tag ${r.tipe}">${r.tipe}</span><br><small>${fTgl(d)}, ${fJam(d)} · ${r.d==null?'tanpa lokasi':r.d+' m'}${r.v===false?' · di luar area':''}</small></div><button class="x" data-i="${i}" style="color:var(--pri)">WA</button></div>`}).join(''):'<small>Belum ada absen.</small>';
  $('list').querySelectorAll('.x').forEach(b=>b.onclick=()=>kirim(S.log[+b.dataset.i]));
 }
+$('fNama').onchange=$('fTgl').onchange=renderLog;
 $('bCsv').onclick=()=>{
  const rows=[['Nama','Jenis','Tanggal','Jam','Latitude','Longitude','Jarak(m)','Akurasi(m)','Alamat']];
- S.log.forEach(r=>{const d=new Date(r.t);rows.push([r.n,r.tipe,r.k,fJam(d),r.lat,r.lng,r.d,r.ac,r.addr||''])});
+ const sf=s=>/^[=+\-@\t\r]/.test(s)?"'"+s:s; // cegah formula di Excel
+ S.log.forEach(r=>{const d=new Date(r.t);rows.push([sf(r.n),r.tipe,r.k,fJam(d),r.lat,r.lng,r.d,r.ac,sf(r.addr||'')])});
  const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
  a.download='riwayat-absen.csv';a.click();
 };
-$('bHapus').onclick=()=>{if(confirm('Hapus semua riwayat absen di HP ini?')){S.log=[];save();renderLog()}};
+$('bHapus').onclick=()=>{
+ const L=locked('adm');if(L){alert(`Terlalu banyak percobaan. Tunggu ${L} detik.`);return}
+ const p=prompt('Masukkan PIN admin untuk menghapus semua riwayat:');if(p===null)return;
+ if(p!==S.cfg.admin){fail('adm');alert('PIN admin salah.');return}
+ okp('adm');
+ if(confirm('Hapus semua riwayat absen di HP ini? Sebaiknya Ekspor JSON dulu.')){S.log=[];save();renderLog();showHari()}
+};
 
 // Pengaturan
 $('bBuka').onclick=()=>{
- if($('apin').value==='1234'){$('lock').hidden=true;$('adm').hidden=false;
+ const L=locked('adm');if(L){$('lockMsg').hidden=false;$('lockMsg').textContent=`Terlalu banyak percobaan. Coba lagi dalam ${L} detik.`;return}
+ if($('apin').value===String(S.cfg.admin)){okp('adm');$('apin').value='';$('pinWarn').hidden=S.cfg.admin!=='1234';$('lock').hidden=true;$('adm').hidden=false;$('lockMsg').hidden=true;
   $('lat').value=S.cfg.lat??'';$('lng').value=S.cfg.lng??'';$('rad').value=S.cfg.rad;$('acc').value=S.cfg.acc;$('wa').value=S.cfg.wa;$('mode').value=S.cfg.mode;$('place').value=S.cfg.place;renderEmp()}
- else{$('lockMsg').hidden=false;$('lockMsg').textContent='PIN admin salah.'}
+ else{fail('adm');$('lockMsg').hidden=false;$('lockMsg').textContent='PIN admin salah.'}
 };
 let measuring=false;
 $('bPos').onclick=()=>{
@@ -263,6 +310,9 @@ $('bAdd').onclick=()=>{
  S.emp.push({n,p});$('eN').value='';$('eP').value='';save();renderEmp();upd();
 };
 $('bSimpan').onclick=()=>{
+ const np=$('nPin').value.trim();
+ if(np&&!/^\d{4,8}$/.test(np)){$('sMsg').hidden=false;$('sMsg').textContent='PIN admin baru harus 4–8 angka.';return}
+ if(np){S.cfg.admin=np;$('nPin').value='';$('pinWarn').hidden=np!=='1234'}
  const lat=parseFloat($('lat').value),lng=parseFloat($('lng').value);
  S.cfg.lat=isNaN(lat)?null:lat;S.cfg.lng=isNaN(lng)?null:lng;
  S.cfg.rad=Math.max(10,parseInt($('rad').value)||100);S.cfg.acc=Math.max(10,parseInt($('acc').value)||60);
